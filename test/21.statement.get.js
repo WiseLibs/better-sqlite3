@@ -1,5 +1,7 @@
 'use strict';
 const Database = require('../.');
+const { execFileSync } = require('child_process');
+const path = require('path');
 
 describe('Statement#get()', function () {
 	beforeEach(function () {
@@ -9,6 +11,18 @@ describe('Statement#get()', function () {
 	});
 	afterEach(function () {
 		this.db.close();
+	});
+
+	it('returns object rows when code generation from strings is disabled', function () {
+		const script = `
+			const db = require('.')(':memory:');
+			const row = db.prepare("SELECT 42 AS id, 'pear' AS name").get();
+			process.stdout.write(JSON.stringify(row));
+		`;
+		const output = execFileSync(process.execPath, ['--disallow-code-generation-from-strings', '-e', script], {
+			cwd: path.join(__dirname, '..'), encoding: 'utf8',
+		});
+		expect(JSON.parse(output)).to.deep.equal({ id: 42, name: 'pear' });
 	});
 
 	it('should throw an exception when used on a statement that returns no data', function () {
