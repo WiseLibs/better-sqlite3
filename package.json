@@ -30,7 +30,7 @@
   ],
   "gypfile": false,
   "engines": {
-    "node": ">=22"
+    "node": ">=22.14.0"
   },
   "dependencies": {
     "node-addon-api": "^8.0.0"

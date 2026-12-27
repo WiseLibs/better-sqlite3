@@ -35,6 +35,16 @@ describe('entrypoints', function () {
 		expect(() => new Database(':memory:', { nativeBinding: {} })).to.throw(TypeError, 'only supported by the default');
 	});
 
+	it('rejects unsupported Node-API versions with a readable error', function () {
+		for (const entrypoint of ['./lib/index.js', `./lib/${target}.js`]) {
+			const script = `Object.defineProperty(process.versions, 'napi', { value: '9' }); require(${JSON.stringify(entrypoint)});`;
+			const result = childProcess.spawnSync(process.execPath, ['-e', script], { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
+			expect(result.status).to.equal(1);
+			expect(result.stderr).to.include('Node-API version 10');
+			expect(result.stderr).to.include('Node.js >= 22.14.0');
+		}
+	});
+
 	it('keeps detection and compilation out of static entrypoint graphs', function () {
 		const source = fs.readFileSync(path.join(__dirname, '..', 'lib', `${target}.js`), 'utf8');
 		expect(source).not.to.include('./binding');
