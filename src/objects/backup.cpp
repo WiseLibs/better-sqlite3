@@ -98,9 +98,10 @@ NODE_METHOD(Backup::JS_transfer) {
 	int status = sqlite3_backup_step(backup_handle, pages) & 0xff;
 
 	Addon* addon = backup->db->GetAddon();
-	if (status == SQLITE_OK || status == SQLITE_DONE || status == SQLITE_BUSY) {
+	// A busy first step leaves both counts at zero, which looks like a completed backup.
+	int remaining_pages = sqlite3_backup_remaining(backup_handle);
+	if (status == SQLITE_OK || status == SQLITE_DONE || (status == SQLITE_BUSY && remaining_pages > 0)) {
 		int total_pages = sqlite3_backup_pagecount(backup_handle);
-		int remaining_pages = sqlite3_backup_remaining(backup_handle);
 		Napi::Object result = Napi::Object::New(env);
 		result.Set(addon->cs.totalPages.Value(), Napi::Number::New(env, total_pages));
 		result.Set(addon->cs.remainingPages.Value(), Napi::Number::New(env, remaining_pages));

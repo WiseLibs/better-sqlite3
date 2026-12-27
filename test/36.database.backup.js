@@ -1,4 +1,5 @@
 'use strict';
+const { rejects } = require('assert');
 const { existsSync, writeFileSync, readFileSync } = require('fs');
 const Database = require('../.');
 
@@ -48,6 +49,44 @@ describe('Database#backup()', function () {
 		this.db.close();
 		this.db = new Database(util.current());
 		expect(this.db.prepare('SELECT * FROM entries').all()).to.deep.equal(rows);
+	});
+	it('should reject a busy first step and allow a new backup after the reader closes', async function () {
+		const destination = util.next();
+		await this.db.backup(destination);
+		const reader = new Database(destination, { readonly: true });
+		try {
+			reader.exec('BEGIN');
+			reader.prepare('SELECT * FROM entries').all();
+			this.db.exec('INSERT INTO entries (b) VALUES (999)');
+			await rejects(this.db.backup(destination), { code: 'SQLITE_BUSY' });
+			reader.exec('COMMIT');
+			expect(reader.prepare('SELECT b FROM entries WHERE b = 999').all()).to.deep.equal([]);
+		} finally {
+			reader.close();
+		}
+		await fulfillsWith({ totalPages: 2, remainingPages: 0 }, this.db.backup(destination));
+		this.db.close();
+		this.db = new Database(destination, { readonly: true });
+		expect(this.db.prepare('SELECT b FROM entries WHERE b = 999').all()).to.deep.equal([{ b: 999 }]);
+	});
+	it('should retry a busy step after the backup has started', async function () {
+		const db = this.db;
+		let calls = 0;
+		await fulfillsWith({ totalPages: 2, remainingPages: 0 }, db.backup(util.next(), { progress() {
+			if (++calls === 1) db.exec('BEGIN IMMEDIATE');
+			else db.exec('COMMIT');
+		} }));
+		expect(calls).to.equal(2);
+	});
+	it('should fulfill a backup of an empty database', async function () {
+		for (const source of [util.next(), ':memory:']) {
+			this.db.close();
+			this.db = new Database(source);
+			await fulfillsWith({ totalPages: 0, remainingPages: 0 }, this.db.backup(util.next()));
+			this.db.close();
+			this.db = new Database(util.current(), { readonly: true });
+			expect(this.db.pragma('integrity_check', { simple: true })).to.equal('ok');
+		}
 	});
 	it('should be rejected if the directory does not exist', async function () {
 		expect(existsSync(util.next())).to.be.false;
