@@ -77,6 +77,15 @@ describe('Database#table()', function () {
 		expect(() => this.db.table('g', { columns: ['x'], rows: Object.create(Object.getPrototypeOf(function*(){})) })).to.throw(TypeError);
 		expect(() => this.db.table('h', { columns: ['x'], rows: Object.setPrototypeOf(() => {}, Object.create(Object.getPrototypeOf(function*(){}))) })).to.throw(TypeError);
 	});
+	it('should accept generator functions from other realms', function () {
+		const rows = require('vm').runInNewContext('(function* (x) { yield [x]; })');
+		this.db.table('items', { columns: ['value'], rows });
+		expect(this.db.prepare('SELECT * FROM items(?)').all('book')).to.deep.equal([{ value: 'book' }]);
+	});
+	it('should reject async generator functions from other realms', function () {
+		const rows = require('vm').runInNewContext('(async function* () {})');
+		expect(() => this.db.table('items', { columns: ['value'], rows })).to.throw(TypeError);
+	});
 	it('should throw an exception if the provided name is empty', function () {
 		expect(() => this.db.table('', { columns: ['x'], rows: function* () {} })).to.throw(TypeError);
 		expect(() => this.db.table('', { name: 'a', columns: ['x'], rows: function* () {} })).to.throw(TypeError);
