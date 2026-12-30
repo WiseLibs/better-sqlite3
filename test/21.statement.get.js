@@ -40,6 +40,21 @@ describe('Statement#get()', function () {
 		stmt = this.db.prepare("SELECT * FROM entries WHERE b > 900 ORDER BY rowid");
 		expect(stmt.get()).to.deep.equal({ a: 'baz', b: 999, c: null, d: null, e: null });
 	});
+	it('should throw when an INSERT with RETURNING fails to commit', function () {
+		this.db.pragma('journal_mode = DELETE');
+		this.db.pragma('busy_timeout = 0');
+		const stmt = this.db.prepare('INSERT INTO entries (b) VALUES (?) RETURNING b');
+		const reader = new Database(this.db.name, { readonly: true });
+		try {
+			reader.exec('BEGIN; SELECT * FROM entries');
+			expect(() => stmt.get(11)).to.throw(Database.SqliteError).with.property('code', 'SQLITE_BUSY');
+		} finally {
+			reader.close();
+		}
+
+		expect(stmt.get(12)).to.deep.equal({ b: 12 });
+		expect(this.db.prepare('SELECT b FROM entries WHERE b > 10').pluck().all()).to.deep.equal([12]);
+	});
 	it('should obey the current pluck and expand settings', function () {
 		const stmt = this.db.prepare("SELECT *, 2 + 3.5 AS c FROM entries ORDER BY rowid");
 		const expanded = { entries: { a: 'foo', b: 1, c: 3.14, d: Buffer.alloc(4).fill(0xdd), e: null }, $: { c: 5.5 } };
