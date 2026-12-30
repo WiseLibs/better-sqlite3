@@ -202,7 +202,10 @@ NODE_METHOD(Statement::JS_get) {
 	int status = sqlite3_step(handle);
 	if (status == SQLITE_ROW) {
 		Napi::Value result = Data::GetRowJS(env, stmt, handle, stmt->safe_ints, stmt->mode);
-		sqlite3_reset(handle);
+		// An INSERT with RETURNING can still fail to commit when the statement is reset.
+		if (sqlite3_reset(handle) != SQLITE_OK) {
+			STATEMENT_THROW();
+		}
 		STATEMENT_RETURN(result);
 	} else if (status == SQLITE_DONE) {
 		sqlite3_reset(handle);
